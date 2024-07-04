@@ -24,23 +24,6 @@ public class SelectBuilderTests
     }
 
     [Fact]
-    public void SelectDistinct_BuildsSql_ReturnsFluentSqlBuilder()
-    {
-        // Arrange
-        var expectedSql = $"SELECT DISTINCT Id, Type{Environment.NewLine}FROM Table";
-
-        // Act
-        var sut = SimpleBuilder.CreateFluent()
-                    .SelectDistinct($"Id")
-                    .SelectDistinct($"Type")
-                    .From($"Table");
-
-        // Assert
-        sut.Sql.Should().Be(expectedSql);
-        sut.ParameterNames.Should().HaveCount(0);
-    }
-
-    [Fact]
     public void Select_BuildsSqlWithJoinMethods_ReturnsFluentSqlBuilder()
     {
         // Arrange
@@ -113,16 +96,16 @@ public class SelectBuilderTests
 
     [Theory]
     [AutoData]
-    public void SelectDistinct_BuildsSqlWithWhereMethods_ReturnsFluentSqlBuilder(int id, string type)
+    public void Select_BuildsSqlWithOrWhereMethods_ReturnsFluentSqlBuilder(int id, string type)
     {
         // Arrange
-        var expectedSql = $"SELECT DISTINCT Id, Type{Environment.NewLine}FROM Table{Environment.NewLine}WHERE Id = @p0 OR Type = @p1";
+        var expectedSql = $"SELECT *{Environment.NewLine}FROM Table{Environment.NewLine}WHERE Id = @p0 OR Type = @p1";
 
         // Act
         var sut = SimpleBuilder.CreateFluent()
-                    .SelectDistinct($"Id, Type")
+                    .Select($"*")
                     .From($"Table")
-                    .Where($"Id = {id}")
+                    .OrWhere($"Id = {id}")
                     .OrWhere($"Type = {type}");
 
         // Assert
@@ -130,6 +113,29 @@ public class SelectBuilderTests
         sut.ParameterNames.Should().HaveCount(2);
         sut.GetValue<int>("p0").Should().Be(id);
         sut.GetValue<string>("p1").Should().Be(type);
+    }
+
+    [Theory]
+    [AutoData]
+    public void Select_BuildsSqlWithOrWhereFilterMethods_ReturnsFluentSqlBuilder(int id, int age, string type)
+    {
+        // Arrange
+        var expectedSql = $"SELECT *{Environment.NewLine}FROM Table{Environment.NewLine}WHERE (Id = @p0 OR Age > @p1 OR Type = @p2)";
+
+        // Act
+        var sut = SimpleBuilder.CreateFluent()
+                    .Select($"*")
+                    .From($"Table")
+                    .OrWhereFilter($"Id = {id}")
+                        .WithOrFilter($"Age > {age}")
+                        .WithOrFilter($"Type = {type}");
+
+        // Assert
+        sut.Sql.Should().Be(expectedSql);
+        sut.ParameterNames.Should().HaveCount(3);
+        sut.GetValue<int>("p0").Should().Be(id);
+        sut.GetValue<int>("p1").Should().Be(age);
+        sut.GetValue<string>("p2").Should().Be(type);
     }
 
     [Theory]
@@ -300,7 +306,7 @@ public class SelectBuilderTests
     }
 
     [Fact]
-    public void Select_BuildSqlWithOffsetRowsMethod_ReturnsFluentSqlBuilder()
+    public void Select_BuildsSqlWithOffsetRowsMethod_ReturnsFluentSqlBuilder()
     {
         // Arrange
         const int offset = 10;
@@ -321,7 +327,7 @@ public class SelectBuilderTests
     }
 
     [Fact]
-    public void Select_BuildSqlWithFetchNextMethod_ReturnsFluentSqlBuilder()
+    public void Select_BuildsSqlWithFetchNextMethod_ReturnsFluentSqlBuilder()
     {
         // Arrange
         const int rows = 10;
@@ -342,7 +348,7 @@ public class SelectBuilderTests
     }
 
     [Fact]
-    public void Select_BuildSqlWithLimitMethod_ReturnsFluentSqlBuilder()
+    public void Select_BuildsSqlWithLimitMethod_ReturnsFluentSqlBuilder()
     {
         // Arrange
         const int rows = 10;
@@ -363,7 +369,7 @@ public class SelectBuilderTests
     }
 
     [Fact]
-    public void Select_BuildSqlWithLimitOffsetMethods_ReturnsFluentSqlBuilder()
+    public void Select_BuildsSqlWithLimitOffsetMethods_ReturnsFluentSqlBuilder()
     {
         // Arrange
         const int rows = 10;
@@ -561,7 +567,7 @@ public class SelectBuilderTests
     }
 
     [Fact]
-    public void Select_BuildSqlWithLimitOffsetMethodsAndUseLowerClauses_ReturnsFluentSqlBuilder()
+    public void Select_BuildsSqlWithLimitOffsetMethodsAndUseLowerClauses_ReturnsFluentSqlBuilder()
     {
         // Arrange
         const int rows = 10;
@@ -584,18 +590,62 @@ public class SelectBuilderTests
     }
 
     [Fact]
-    public void SelectDistinct_BuildsSqlAndUseLowerCaseClauses_ReturnsFluentSqlBuilder()
+    public void Select_DeleteFromMethodIsCalledAfterSelect_ThrowsInvalidOperationException()
     {
         // Arrange
-        var expectedSql = $"select distinct Id, Type{Environment.NewLine}from Table";
+        var sut = SimpleBuilder.CreateFluent();
+        sut.Select($"*");
 
         // Act
-        var sut = SimpleBuilder.CreateFluent(useLowerCaseClauses: true)
-                    .SelectDistinct($"Id, Type")
-                    .From($"Table");
+        Action act = () => sut.DeleteFrom($"*");
 
         // Assert
-        sut.Sql.Should().Be(expectedSql);
-        sut.ParameterNames.Should().HaveCount(0);
+        act.Should().Throw<InvalidOperationException>()
+            .WithMessage($"Clause action \"{ClauseAction.Delete}\" is not allowed after \"{ClauseAction.Select}\" has been initiated on the same Fluent Builder.");
+    }
+
+    [Fact]
+    public void Select_InsertIntoMethodIsCalledAfterSelect_ThrowsInvalidOperationException()
+    {
+        // Arrange
+        var sut = SimpleBuilder.CreateFluent();
+        sut.Select($"*");
+
+        // Act
+        Action act = () => sut.InsertInto($"*");
+
+        // Assert
+        act.Should().Throw<InvalidOperationException>()
+            .WithMessage($"Clause action \"{ClauseAction.Insert}\" is not allowed after \"{ClauseAction.Select}\" has been initiated on the same Fluent Builder.");
+    }
+
+    [Fact]
+    public void Select_SelectDistinctMethodIsCalledAfterSelect_ThrowsInvalidOperationException()
+    {
+        // Arrange
+        var sut = SimpleBuilder.CreateFluent();
+        sut.Select($"*");
+
+        // Act
+        Action act = () => sut.SelectDistinct($"*");
+
+        // Assert
+        act.Should().Throw<InvalidOperationException>()
+            .WithMessage($"Clause action \"{ClauseAction.SelectDistinct}\" is not allowed after \"{ClauseAction.Select}\" has been initiated on the same Fluent Builder.");
+    }
+
+    [Fact]
+    public void Select_UpdateMethodIsCalledAfterSelect_ThrowsInvalidOperationException()
+    {
+        // Arrange
+        var sut = SimpleBuilder.CreateFluent();
+        sut.Select($"*");
+
+        // Act
+        Action act = () => sut.Update($"*");
+
+        // Assert
+        act.Should().Throw<InvalidOperationException>()
+            .WithMessage($"Clause action \"{ClauseAction.Update}\" is not allowed after \"{ClauseAction.Select}\" has been initiated on the same Fluent Builder.");
     }
 }
